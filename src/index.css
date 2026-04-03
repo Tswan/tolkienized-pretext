@@ -1,0 +1,7 @@
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: #2a1a0a;
+  min-height: 100svh;
+}
