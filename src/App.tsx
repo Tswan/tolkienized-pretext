@@ -5,8 +5,6 @@ import './App.css'
 const TEXT =
   `In the year of our Lord, when the great manuscript was first illuminated by the monks of the northern scriptorium, the words were set down with care and devotion. Each letter was formed with deliberate strokes, each line measured against the ruled margins of the vellum page. The illuminators worked by candlelight, their breath visible in the cold air of the stone chamber. Gold leaf was applied to the initial capitals with a fine brush, and lapis lazuli from distant mountains was ground into pigment for the deep blue of the borders. The text itself was copied from an earlier exemplar, now lost to fire and time, but preserved here in this faithful transcription. Around the margins, creatures of imagination and faith were painted: serpents and angels, acanthus leaves and grape vines, birds with human faces and fish with wings. These were not mere decoration but a second text, readable by those who knew the language of symbols, speaking of eternal things in the tongue of living forms. The manuscript was bound in oak boards covered with leather, its spine reinforced with cord. It passed through many hands over the centuries, surviving wars and floods and the dissolution of monasteries, until it came to rest in its current home, where scholars still puzzle over its marginalia and debate the identity of its unknown scribes.`
 
-const W = 800
-const H = 620
 const FONT_SIZE = 17
 const LINE_HEIGHT = 27
 const FONT = `${FONT_SIZE}px Palatino, "Palatino Linotype", Georgia, serif`
@@ -180,15 +178,22 @@ export default function App() {
     const ctx = canvas.getContext('2d')!
 
     let animId: number
-    const target = { x: W / 2, y: H / 2 }
-    const pos = { x: W / 2, y: H / 2 }
+
+    function resize() {
+      canvas.width = window.innerWidth
+      canvas.height = window.innerHeight
+    }
+    resize()
+    window.addEventListener('resize', resize)
+
+    const target = { x: canvas.width / 2, y: canvas.height / 2 }
+    const pos = { x: canvas.width / 2, y: canvas.height / 2 }
 
     const onMouseMove = (e: MouseEvent) => {
-      const rect = canvas.getBoundingClientRect()
-      target.x = e.clientX - rect.left
-      target.y = e.clientY - rect.top
+      target.x = e.clientX
+      target.y = e.clientY
     }
-    canvas.addEventListener('mousemove', onMouseMove)
+    window.addEventListener('mousemove', onMouseMove)
 
     const prepared = prepareWithSegments(TEXT, FONT)
 
@@ -196,6 +201,9 @@ export default function App() {
       // smooth follow
       pos.x += (target.x - pos.x) * 0.08
       pos.y += (target.y - pos.y) * 0.08
+
+      const W = canvas.width
+      const H = canvas.height
 
       ctx.clearRect(0, 0, W, H)
 
@@ -248,16 +256,15 @@ export default function App() {
     animId = requestAnimationFrame(render)
     return () => {
       cancelAnimationFrame(animId)
-      canvas.removeEventListener('mousemove', onMouseMove)
+      window.removeEventListener('mousemove', onMouseMove)
+      window.removeEventListener('resize', resize)
     }
   }, [])
 
   return (
     <canvas
       ref={canvasRef}
-      width={W}
-      height={H}
-      style={{ display: 'block', margin: '40px auto', cursor: 'none' }}
+      style={{ display: 'block', position: 'fixed', inset: 0, cursor: 'none' }}
     />
   )
 }
