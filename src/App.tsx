@@ -171,12 +171,67 @@ function nodeAngle(nodes: Node[], i: number): number {
   return Math.atan2(to.y - from.y, to.x - from.x) + Math.PI
 }
 
+// ── flames ────────────────────────────────────────────────────────────────────
+
+type Flame = { x: number; y: number; vx: number; vy: number; life: number; size: number }
+
+function spawnFlames(flames: Flame[], head: Node, angle: number) {
+  for (let i = 0; i < 5; i++) {
+    const spread = (Math.random() - 0.5) * 0.7
+    const a = angle + spread
+    const speed = 3 + Math.random() * 3
+    flames.push({
+      x: (head.x + 40) + Math.cos(angle) * SEG_R * 1.8,
+      y: (head.y + 5) + Math.sin(angle) * SEG_R * 1.8,
+      vx: Math.cos(a) * speed,
+      vy: Math.sin(a) * speed,
+      life: 1,
+      size: 14 + Math.random() * 14,
+    })
+  }
+}
+
+function updateFlames(flames: Flame[]) {
+  let w = 0
+  for (let i = 0; i < flames.length; i++) {
+    const f = flames[i]!
+    f.x += f.vx; f.y += f.vy
+    f.vx *= 0.97; f.vy *= 0.97
+    f.life -= 0.022
+    if (f.life > 0) flames[w++] = f
+  }
+  flames.length = w
+}
+
+function drawFlames(ctx: CanvasRenderingContext2D, flames: Flame[]) {
+  ctx.save()
+  for (const f of flames) {
+    const angle = Math.atan2(f.vy, f.vx)
+    const s = f.size * f.life
+    ctx.save()
+    ctx.translate(f.x, f.y)
+    ctx.rotate(angle)
+    ctx.globalAlpha = f.life * 0.9
+    // yellow-white when fresh → orange → red when dying
+    ctx.fillStyle = `hsl(${f.life * 55}, 100%, ${45 + f.life * 35}%)`
+    ctx.beginPath()
+    ctx.moveTo(s, 0)
+    ctx.lineTo(-s * 0.5,  s * 0.45)
+    ctx.lineTo(-s * 0.5, -s * 0.45)
+    ctx.closePath()
+    ctx.fill()
+    ctx.restore()
+  }
+  ctx.restore()
+}
+
 // ── text flow ─────────────────────────────────────────────────────────────────
 
-function chainExclusionAtY(y: number, nodes: Node[]): [number, number] | null {
+function chainExclusionAtY(y: number, nodes: Node[], flames: Flame[]): [number, number] | null {
   const cy = y + LINE_HEIGHT / 2
   let left = Infinity
   let right = -Infinity
+
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i]!
     const r = (SEG_R + SEG_GAP) * (1 - (i / (nodes.length - 1)) * 0.42)
@@ -187,13 +242,24 @@ function chainExclusionAtY(y: number, nodes: Node[]): [number, number] | null {
       right = Math.max(right, node.x + hc)
     }
   }
+
+  for (const f of flames) {
+    const r = f.size * f.life
+    const dy = cy - f.y
+    if (Math.abs(dy) < r) {
+      const hc = Math.sqrt(r * r - dy * dy)
+      left  = Math.min(left,  f.x - hc)
+      right = Math.max(right, f.x + hc)
+    }
+  }
+
   return left === Infinity ? null : [left, right]
 }
 
-function getTextSegments(y: number, nodes: Node[], canvasW: number) {
+function getTextSegments(y: number, nodes: Node[], flames: Flame[], canvasW: number) {
   const blockW = Math.min(MAX_TEXT_W, canvasW - MARGIN * 2)
   const blockX = (canvasW - blockW) / 2
-  const excl = chainExclusionAtY(y, nodes)
+  const excl = chainExclusionAtY(y, nodes, flames)
   if (excl === null) return { leftX: blockX, leftW: blockW, rightX: 0, rightW: 0 }
   const [el, er] = excl
   return {
@@ -226,8 +292,15 @@ export default function App() {
       x: canvas.width / 2, y: canvas.height / 2,
     }))
 
-    const onMouseMove = (e: MouseEvent) => { target.x = e.clientX; target.y = e.clientY }
+    let mouseDown = false
+    const onMouseMove  = (e: MouseEvent) => { target.x = e.clientX; target.y = e.clientY }
+    const onMouseDown  = () => { mouseDown = true }
+    const onMouseUp    = () => { mouseDown = false }
     window.addEventListener('mousemove', onMouseMove)
+    window.addEventListener('mousedown', onMouseDown)
+    window.addEventListener('mouseup',   onMouseUp)
+
+    const flames: Flame[] = []
 
     const prepared = prepareWithSegments(TEXT, FONT)
 
@@ -240,6 +313,8 @@ export default function App() {
 
     function render() {
       updateChain(nodes, target.x, target.y)
+      updateFlames(flames)
+      if (mouseDown) spawnFlames(flames, nodes[0]!, nodeAngle(nodes, 0))
 
       const W = canvas.width
       const H = canvas.height
@@ -254,7 +329,7 @@ export default function App() {
       let cursor: LayoutCursor = { segmentIndex: 0, graphemeIndex: 0 }
       let y = MARGIN
       while (y < H - MARGIN / 2) {
-        const { leftX, leftW, rightX, rightW } = getTextSegments(y, nodes, W)
+        const { leftX, leftW, rightX, rightW } = getTextSegments(y, nodes, flames, W)
 
         if (leftW >= MIN_COL_W) {
           const line = layoutNextLine(prepared, cursor, leftW)
@@ -270,6 +345,7 @@ export default function App() {
         y += LINE_HEIGHT
       }
 
+      drawFlames(ctx, flames)
       drawDragon(ctx, nodes, images)
       animId = requestAnimationFrame(render)
     }
@@ -277,6 +353,8 @@ export default function App() {
     return () => {
       cancelAnimationFrame(animId)
       window.removeEventListener('mousemove', onMouseMove)
+      window.removeEventListener('mousedown', onMouseDown)
+      window.removeEventListener('mouseup',   onMouseUp)
       window.removeEventListener('resize', resize)
     }
   }, [])
