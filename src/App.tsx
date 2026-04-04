@@ -182,8 +182,8 @@ function spawnFlames(flames: Flame[], head: Node, angle: number) {
     const a = angle + spread
     const speed = 3 + Math.random() * 3
     flames.push({
-      x: (head.x + 40) + Math.cos(angle) * SEG_R * 1.8,
-      y: (head.y + 5) + Math.sin(angle) * SEG_R * 1.8,
+      x: head.x + Math.cos(angle) * (SEG_R * 1.8 + 40) + (-Math.sin(angle)) * 5,
+      y: head.y + Math.sin(angle) * (SEG_R * 1.8 + 40) + ( Math.cos(angle)) * 5,
       vx: Math.cos(a) * speed,
       vy: Math.sin(a) * speed,
       life: 1,
