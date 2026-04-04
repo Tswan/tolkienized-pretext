@@ -3,12 +3,13 @@ import { prepareWithSegments, layoutNextLine, type LayoutCursor } from '@chenglo
 import './App.css'
 
 const TEXT =
-  `In the year of our Lord, when the great manuscript was first illuminated by the monks of the northern scriptorium, the words were set down with care and devotion. Each letter was formed with deliberate strokes, each line measured against the ruled margins of the vellum page. The illuminators worked by candlelight, their breath visible in the cold air of the stone chamber. Gold leaf was applied to the initial capitals with a fine brush, and lapis lazuli from distant mountains was ground into pigment for the deep blue of the borders. The text itself was copied from an earlier exemplar, now lost to fire and time, but preserved here in this faithful transcription. Around the margins, creatures of imagination and faith were painted: serpents and angels, acanthus leaves and grape vines, birds with human faces and fish with wings. These were not mere decoration but a second text, readable by those who knew the language of symbols, speaking of eternal things in the tongue of living forms. The manuscript was bound in oak boards covered with leather, its spine reinforced with cord. It passed through many hands over the centuries, surviving wars and floods and the dissolution of monasteries, until it came to rest in its current home, where scholars still puzzle over its marginalia and debate the identity of its unknown scribes.`
+  `Here begins the account of the small folk of the western shires, those stout and unhurried creatures who kept their pantries full and their windows round and their pipes ever lit with leaf. They paid little mind to the wide world beyond their hedgerows, and the wide world paid little mind to them, which suited both parties well enough. Yet there came a time when the shadow in the eastern mountains stretched its fingers westward, and even the most contented hobbit could not ignore the dimming of the stars. A wandering grey pilgrim had long walked among the free peoples, carrying news and riddles in equal measure, and it was he who first understood that a certain gleaming trinket — lost in a cold river, passed between trembling hands, hoarded in the deep roots of a mountain — was in truth the keystone of an ancient darkness. Nine kings of men had faded into wraiths for lesser gifts. Three elven rings burned bright but could not stand against it. Seven dwarf-lords had received their own and grown rich and stubborn and ultimately unmoved. But this one, the one that whispered and promised, had to be unnade in the only fire that had shaped it. So it fell to a fellowship most unlikely: a wizard old as weather, an heir of a broken throne, an elf of the woodland realm, a dwarf with jewels in his beard, a pair of wandering men, and four hobbits who had never in their lives walked more than a day from home. They went south through mines older than memory, east across plains where horses ran like wind, and at last into a land where the very air tasted of ash and the sky was the color of a bruise. The small one carried the trinket and felt its weight grow with every step, not in his pocket but behind his eyes.`
 
 const FONT_SIZE = 17
 const LINE_HEIGHT = 27
 const FONT = `${FONT_SIZE}px Palatino, "Palatino Linotype", Georgia, serif`
-const MARGIN = 48
+const MARGIN = 128
+const MAX_TEXT_W = 900
 const COLLISION_R = 88
 const GAP = 18
 
@@ -146,14 +147,15 @@ function getSegments(
   iy: number,
   canvasW: number,
 ): { leftX: number; leftW: number; rightX: number; rightW: number } {
+  const blockW = Math.min(MAX_TEXT_W, canvasW - MARGIN * 2)
+  const blockX = (canvasW - blockW) / 2
+
   const center = y + LINE_HEIGHT / 2
   const dy = center - iy
   const r = COLLISION_R + GAP
-  const fullW = canvasW - MARGIN * 2
 
   if (Math.abs(dy) >= r) {
-    // No intersection — one full-width segment on the left slot, none on right
-    return { leftX: MARGIN, leftW: fullW, rightX: 0, rightW: 0 }
+    return { leftX: blockX, leftW: blockW, rightX: 0, rightW: 0 }
   }
 
   const halfChord = Math.sqrt(r * r - dy * dy)
@@ -161,10 +163,10 @@ function getSegments(
   const rightEdge = ix + halfChord
 
   return {
-    leftX: MARGIN,
-    leftW: Math.max(0, leftEdge - MARGIN),
+    leftX: blockX,
+    leftW: Math.max(0, leftEdge - blockX),
     rightX: rightEdge,
-    rightW: Math.max(0, canvasW - rightEdge - MARGIN),
+    rightW: Math.max(0, blockX + blockW - rightEdge),
   }
 }
 
@@ -211,12 +213,12 @@ export default function App() {
       ctx.fillStyle = '#f7eedb'
       ctx.fillRect(0, 0, W, H)
 
-      // faint ruled lines
-      ctx.strokeStyle = 'rgba(160, 130, 80, 0.12)'
-      ctx.lineWidth = 1
-      for (let ly = MARGIN; ly < H; ly += LINE_HEIGHT) {
-        ctx.beginPath(); ctx.moveTo(0, ly); ctx.lineTo(W, ly); ctx.stroke()
-      }
+      // // faint ruled lines
+      // ctx.strokeStyle = 'rgba(160, 130, 80, 0.12)'
+      // ctx.lineWidth = 1
+      // for (let ly = MARGIN; ly < H; ly += LINE_HEIGHT) {
+      //   ctx.beginPath(); ctx.moveTo(0, ly); ctx.lineTo(W, ly); ctx.stroke()
+      // }
 
       // text
       ctx.font = FONT
@@ -253,7 +255,9 @@ export default function App() {
       animId = requestAnimationFrame(render)
     }
 
-    animId = requestAnimationFrame(render)
+    document.fonts.ready.then(() => {
+      animId = requestAnimationFrame(render)
+    })
     return () => {
       cancelAnimationFrame(animId)
       window.removeEventListener('mousemove', onMouseMove)
