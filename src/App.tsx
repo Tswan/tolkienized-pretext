@@ -11,10 +11,11 @@ const FONT = `${FONT_SIZE}px "Uncial Antiqua", Georgia, serif`
 const MARGIN = 128
 const MAX_TEXT_W = 900
 const MIN_COL_W = 60
+const MAP_OPACITY = 0.18   // 0 = invisible, 1 = full strength
 
 // ── chain constants ───────────────────────────────────────────────────────────
 
-const NUM_SEGMENTS = 12
+const NUM_SEGMENTS = 16
 const SEG_DIST = 18   // distance between segment centers
 const SEG_R = 15      // collision radius per segment
 const SEG_GAP = 8     // extra text clearance beyond SEG_R
@@ -306,7 +307,16 @@ export default function App() {
 
     // Load images and fonts in parallel, then start the loop
     let images: ImageMap = {}
-    Promise.all([loadImages(DRAGON_PARTS), document.fonts.ready]).then(([imgs]) => {
+    let mapImage: HTMLImageElement | null = null
+
+    const mapLoad = new Promise<void>(resolve => {
+      const img = new Image()
+      img.onload = () => { mapImage = img; resolve() }
+      img.onerror = () => resolve()
+      img.src = '/map.png'
+    })
+
+    Promise.all([loadImages(DRAGON_PARTS), mapLoad, document.fonts.ready]).then(([imgs]) => {
       images = imgs
       animId = requestAnimationFrame(render)
     })
@@ -321,6 +331,19 @@ export default function App() {
       ctx.clearRect(0, 0, W, H)
       ctx.fillStyle = '#f7eedb'
       ctx.fillRect(0, 0, W, H)
+
+      if (mapImage !== null) {
+        // Cover-scale: fill the canvas, centered, preserving aspect ratio
+        const imgAspect = mapImage.width / mapImage.height
+        const canvasAspect = W / H
+        let dw: number, dh: number
+        if (canvasAspect > imgAspect) { dw = W;               dh = W / imgAspect }
+        else                          { dw = H * imgAspect;   dh = H             }
+        ctx.save()
+        ctx.globalAlpha = MAP_OPACITY
+        ctx.drawImage(mapImage, (W - dw) / 2, (H - dh) / 2, dw, dh)
+        ctx.restore()
+      }
 
       ctx.font = FONT
       ctx.textBaseline = 'top'
