@@ -61,7 +61,7 @@ const WING_CONFIG = {
   rotation:   -30 * Math.PI / 180,   // base angle offset in radians
   ox:         -70,
   oy:         65,
-  flapSpeed:  0.025,                 // oscillation speed (radians/ms)
+  flapSpeed:  0.008,                 // oscillation speed (radians/ms)
   flapAmount: 0.18,                   // peak flap angle added on top of rotation (~10°)
 }
 
