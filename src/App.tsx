@@ -307,12 +307,18 @@ function getTextSegments(y: number, nodes: Node[], flames: Flame[], canvasW: num
   const blockX = (canvasW - blockW) / 2
   const excl = chainExclusionAtY(y, nodes, flames)
   if (excl === null) return { leftX: blockX, leftW: blockW, rightX: 0, rightW: 0 }
-  const [el, er] = excl
+
+  // Clamp the exclusion to the text block so the dragon outside or straddling
+  // a block edge doesn't push rightX before blockX or stretch leftW past blockW.
+  const cl = Math.max(excl[0], blockX)
+  const cr = Math.min(excl[1], blockX + blockW)
+  if (cl >= cr) return { leftX: blockX, leftW: blockW, rightX: 0, rightW: 0 }
+
   return {
     leftX: blockX,
-    leftW:  Math.max(0, el - blockX),
-    rightX: er,
-    rightW: Math.max(0, blockX + blockW - er),
+    leftW:  Math.max(0, cl - blockX),
+    rightX: cr,
+    rightW: Math.max(0, blockX + blockW - cr),
   }
 }
 
