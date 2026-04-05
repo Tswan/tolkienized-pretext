@@ -46,6 +46,25 @@ type PartKey = keyof typeof DRAGON_PARTS
 type PartConfig = typeof DRAGON_PARTS[PartKey]
 type ImageMap = Partial<Record<PartKey, HTMLImageElement>>
 
+// ── wing config ────────────────────────────────────────────────────────────────
+// Wings are purely visual — they don't affect text collision.
+// The sprite is drawn twice at `segment`: once as-is (top/dorsal wing),
+// once with flipY inverted (bottom/ventral wing). Use oy to shift both wings
+// away from the spine, and ox to slide them forward/backward along the body.
+
+const WING_CONFIG = {
+  src:        '/dragon-wing.png',
+  segment:    4,                      // body segment index to attach to
+  size:       SEG_R * 7,              // rendered height in px
+  flipX:      true,
+  flipY:      false,
+  rotation:   -30 * Math.PI / 180,   // base angle offset in radians
+  ox:         -70,
+  oy:         65,
+  flapSpeed:  0.025,                 // oscillation speed (radians/ms)
+  flapAmount: 0.18,                   // peak flap angle added on top of rotation (~10°)
+}
+
 function loadImages(parts: typeof DRAGON_PARTS): Promise<ImageMap> {
   return Promise.all(
     (Object.entries(parts) as [PartKey, PartConfig][]).map(
@@ -105,7 +124,20 @@ function drawPlaceholder(
   ctx.restore()
 }
 
-function drawDragon(ctx: CanvasRenderingContext2D, nodes: Node[], images: ImageMap) {
+function drawDragon(ctx: CanvasRenderingContext2D, nodes: Node[], images: ImageMap, wingImage: HTMLImageElement | null, now: number) {
+  // Wings first — drawn before everything so they sit behind the body
+  if (wingImage !== null) {
+    const wi = Math.min(WING_CONFIG.segment, nodes.length - 2)
+    const flap = Math.sin(now * WING_CONFIG.flapSpeed) * WING_CONFIG.flapAmount
+    const rotation = WING_CONFIG.rotation + flap
+    ctx.save()
+    ctx.translate(nodes[wi]!.x, nodes[wi]!.y)
+    ctx.rotate(nodeAngle(nodes, wi))
+    drawPartImage(ctx, wingImage, WING_CONFIG.size, { ...WING_CONFIG, rotation })                              // dorsal wing
+    drawPartImage(ctx, wingImage, WING_CONFIG.size, { ...WING_CONFIG, rotation, flipY: !WING_CONFIG.flipY })   // ventral wing (mirrored)
+    ctx.restore()
+  }
+
   // Draw tail → body → head so the head renders on top
   for (let i = nodes.length - 1; i >= 0; i--) {
     const node = nodes[i]!
@@ -308,20 +340,28 @@ export default function App() {
     // Load images and fonts in parallel, then start the loop
     let images: ImageMap = {}
     let mapImage: HTMLImageElement | null = null
+    let wingImage: HTMLImageElement | null = null
 
-    const mapLoad = new Promise<void>(resolve => {
-      const img = new Image()
-      img.onload = () => { mapImage = img; resolve() }
-      img.onerror = () => resolve()
-      img.src = '/map.png'
-    })
+    function loadSingle(src: string, cb: (img: HTMLImageElement) => void): Promise<void> {
+      return new Promise(resolve => {
+        const img = new Image()
+        img.onload = () => { cb(img); resolve() }
+        img.onerror = () => resolve()
+        img.src = src
+      })
+    }
 
-    Promise.all([loadImages(DRAGON_PARTS), mapLoad, document.fonts.ready]).then(([imgs]) => {
+    Promise.all([
+      loadImages(DRAGON_PARTS),
+      loadSingle('/map.png',         img => { mapImage  = img }),
+      loadSingle(WING_CONFIG.src,    img => { wingImage = img }),
+      document.fonts.ready,
+    ]).then(([imgs]) => {
       images = imgs
       animId = requestAnimationFrame(render)
     })
 
-    function render() {
+    function render(now: DOMHighResTimeStamp) {
       updateChain(nodes, target.x, target.y)
       updateFlames(flames)
       if (mouseDown) spawnFlames(flames, nodes[0]!, nodeAngle(nodes, 0))
@@ -369,7 +409,7 @@ export default function App() {
       }
 
       drawFlames(ctx, flames)
-      drawDragon(ctx, nodes, images)
+      drawDragon(ctx, nodes, images, wingImage, now)
       animId = requestAnimationFrame(render)
     }
 
