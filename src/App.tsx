@@ -9,7 +9,7 @@ const FONT_SIZE = 17
 const LINE_HEIGHT = 27
 const FONT = `${FONT_SIZE}px "Uncial Antiqua", Georgia, serif`
 const MARGIN = 128
-const MAX_TEXT_W = 900
+const MAX_TEXT_W = 600
 const MIN_COL_W = 60
 const MAP_OPACITY = 0.18   // 0 = invisible, 1 = full strength
 
@@ -19,6 +19,19 @@ const NUM_SEGMENTS = 16
 const SEG_DIST = 18   // distance between segment centers
 const SEG_R = 15      // collision radius per segment
 const SEG_GAP = 8     // extra text clearance beyond SEG_R
+
+// Initial pose of the dragon on page load.
+// The head starts at (x, y) facing `angle` (0 = right, Math.PI/2 = down).
+// The body extends backward from the head as a sine wave:
+//   amplitude = peak displacement perpendicular to the travel direction
+//   waves     = how many S-curves (0.5 = single arc, 1 = full S, 2 = double S)
+const INITIAL_POSE = {
+  x:         100,
+  y:         250,
+  angle:     Math.PI / 2,       // radians — direction the head faces
+  amplitude: 60,      // px — width of the S-wave
+  waves:     1.2,       // number of complete S-curves along the body
+}
 
 // ── dragon image config ───────────────────────────────────────────────────────
 //
@@ -320,10 +333,20 @@ export default function App() {
     resize()
     window.addEventListener('resize', resize)
 
-    const target = { x: canvas.width / 2, y: canvas.height / 2 }
-    const nodes: Node[] = Array.from({ length: NUM_SEGMENTS }, () => ({
-      x: canvas.width / 2, y: canvas.height / 2,
-    }))
+    const target = { x: canvas.width / 8, y: canvas.height / 3 }
+    const totalLen = (NUM_SEGMENTS - 1) * SEG_DIST
+    const fwdX  =  Math.cos(INITIAL_POSE.angle)
+    const fwdY  =  Math.sin(INITIAL_POSE.angle)
+    const perpX = -Math.sin(INITIAL_POSE.angle)
+    const perpY  =  Math.cos(INITIAL_POSE.angle)
+    const nodes: Node[] = Array.from({ length: NUM_SEGMENTS }, (_, i) => {
+      const dist = i * SEG_DIST
+      const wave = Math.sin((dist / totalLen) * Math.PI * 2 * INITIAL_POSE.waves) * INITIAL_POSE.amplitude
+      return {
+        x: INITIAL_POSE.x - fwdX * dist + perpX * wave,
+        y: INITIAL_POSE.y - fwdY * dist + perpY * wave,
+      }
+    })
 
     let mouseDown = false
     const onMouseMove  = (e: MouseEvent) => { target.x = e.clientX; target.y = e.clientY }
