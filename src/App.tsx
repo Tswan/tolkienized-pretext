@@ -345,7 +345,7 @@ export default function App() {
     const fwdY  =  Math.sin(INITIAL_POSE.angle)
     const perpX = -Math.sin(INITIAL_POSE.angle)
     const perpY  =  Math.cos(INITIAL_POSE.angle)
-    const nodes: Node[] = Array.from({ length: NUM_SEGMENTS }, (_, i) => {
+    const initialNodes: Node[] = Array.from({ length: NUM_SEGMENTS }, (_, i) => {
       const dist = i * SEG_DIST
       const wave = Math.sin((dist / totalLen) * Math.PI * 2 * INITIAL_POSE.waves) * INITIAL_POSE.amplitude
       return {
@@ -353,11 +353,19 @@ export default function App() {
         y: INITIAL_POSE.y - fwdY * dist + perpY * wave,
       }
     })
+    const nodes: Node[] = initialNodes.map(n => ({ ...n }))
 
     let mouseDown = false
-    const onMouseMove  = (e: MouseEvent) => { target.x = e.clientX; target.y = e.clientY }
-    const onMouseDown  = () => { mouseDown = true }
-    const onMouseUp    = () => { mouseDown = false }
+    let lastActivity = performance.now()
+    const IDLE_MS = 10_000
+
+    const onMouseMove = (e: MouseEvent) => {
+      target.x = e.clientX
+      target.y = e.clientY
+      lastActivity = performance.now()
+    }
+    const onMouseDown = () => { mouseDown = true;  lastActivity = performance.now() }
+    const onMouseUp   = () => { mouseDown = false; lastActivity = performance.now() }
     window.addEventListener('mousemove', onMouseMove)
     window.addEventListener('mousedown', onMouseDown)
     window.addEventListener('mouseup',   onMouseUp)
@@ -391,7 +399,28 @@ export default function App() {
     })
 
     function render(now: DOMHighResTimeStamp) {
-      updateChain(nodes, target.x, target.y)
+      if (now - lastActivity > IDLE_MS) {
+        // Lerp each node toward its initial position
+        for (let i = 0; i < nodes.length; i++) {
+          nodes[i]!.x += (initialNodes[i]!.x - nodes[i]!.x) * 0.03
+          nodes[i]!.y += (initialNodes[i]!.y - nodes[i]!.y) * 0.03
+        }
+        // Re-enforce chain distances — lerping independently can stretch segments
+        for (let i = 1; i < nodes.length; i++) {
+          const prev = nodes[i - 1]!
+          const curr = nodes[i]!
+          const dx = curr.x - prev.x
+          const dy = curr.y - prev.y
+          const dist = Math.sqrt(dx * dx + dy * dy)
+          if (dist > SEG_DIST) {
+            const ratio = SEG_DIST / dist
+            curr.x = prev.x + dx * ratio
+            curr.y = prev.y + dy * ratio
+          }
+        }
+      } else {
+        updateChain(nodes, target.x, target.y)
+      }
       updateFlames(flames)
       if (mouseDown) spawnFlames(flames, nodes[0]!, nodeAngle(nodes, 0))
 
