@@ -12,6 +12,7 @@ const MARGIN = 128
 const MAX_TEXT_W = 600
 const MIN_COL_W = 60
 const MAP_OPACITY = 0.18   // 0 = invisible, 1 = full strength
+const MAP_PARALLAX = 40    // max px the map shifts in each direction
 
 // ── chain constants ───────────────────────────────────────────────────────────
 
@@ -339,6 +340,8 @@ export default function App() {
     resize()
     window.addEventListener('resize', resize)
 
+    const mouse  = { x: canvas.width / 2, y: canvas.height / 2 }
+    const mapOff = { x: 0, y: 0 }
     const target = { x: canvas.width / 8, y: canvas.height / 3 }
     const totalLen = (NUM_SEGMENTS - 1) * SEG_DIST
     const fwdX  =  Math.cos(INITIAL_POSE.angle)
@@ -375,6 +378,8 @@ export default function App() {
     let idlePhase: IdlePhase = { tag: 'active' }
 
     const onMouseMove = (e: MouseEvent) => {
+      mouse.x  = e.clientX
+      mouse.y  = e.clientY
       target.x = e.clientX
       target.y = e.clientY
       lastActivity = performance.now()
@@ -489,6 +494,12 @@ export default function App() {
       ctx.fillStyle = '#f7eedb'
       ctx.fillRect(0, 0, W, H)
 
+      // Smooth the map offset toward the mouse-driven target
+      const mapTargetX = (mouse.x / W - 0.5) * MAP_PARALLAX
+      const mapTargetY = (mouse.y / H - 0.5) * MAP_PARALLAX
+      mapOff.x += (mapTargetX - mapOff.x) * 0.04
+      mapOff.y += (mapTargetY - mapOff.y) * 0.04
+
       if (mapImage !== null) {
         // Cover-scale: fill the canvas, centered, preserving aspect ratio
         const imgAspect = mapImage.width / mapImage.height
@@ -498,7 +509,7 @@ export default function App() {
         else                          { dw = H * imgAspect;   dh = H             }
         ctx.save()
         ctx.globalAlpha = MAP_OPACITY
-        ctx.drawImage(mapImage, (W - dw) / 2, (H - dh) / 2, dw, dh)
+        ctx.drawImage(mapImage, (W - dw) / 2 + mapOff.x, (H - dh) / 2 + mapOff.y, dw, dh)
         ctx.restore()
       }
 
