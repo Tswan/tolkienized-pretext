@@ -50,9 +50,9 @@ const DRAGON_PARTS = {
   //                                flipX/Y  = mirror the image before drawing
   //                                rotation = extra angle offset in radians (e.g. Math.PI / 2)
   //                                ox / oy  = position offset in local space (px along x = forward, y = up/down)
-  head: { src: '/dragon-head.png', size: SEG_R * 3,   flipX: true,  flipY: false, rotation: 0, ox: 0, oy: 2 },
-  body: { src: '/dragon-body.png', size: SEG_R * 3,   flipX: false, flipY: true,  rotation: 0, ox: 0, oy: 0 },
-  tail: { src: '/dragon-tail.png', size: SEG_R * 3,   flipX: false, flipY: true,  rotation: 0, ox: 30, oy: 3 },
+  head: { src: `${import.meta.env.BASE_URL}dragon-head.png`, size: SEG_R * 3,   flipX: true,  flipY: false, rotation: 0, ox: 0, oy: 2 },
+  body: { src: `${import.meta.env.BASE_URL}dragon-body.png`, size: SEG_R * 3,   flipX: false, flipY: true,  rotation: 0, ox: 0, oy: 0 },
+  tail: { src: `${import.meta.env.BASE_URL}dragon-tail.png`, size: SEG_R * 3,   flipX: false, flipY: true,  rotation: 0, ox: 30, oy: 3 },
 }
 
 type PartKey = keyof typeof DRAGON_PARTS
@@ -66,7 +66,7 @@ type ImageMap = Partial<Record<PartKey, HTMLImageElement>>
 // away from the spine, and ox to slide them forward/backward along the body.
 
 const WING_CONFIG = {
-  src:        '/dragon-wing.png',
+  src:        `${import.meta.env.BASE_URL}dragon-wing.png`,
   segment:    4,                      // body segment index to attach to
   size:       SEG_R * 7,              // rendered height in px
   flipX:      true,
@@ -406,7 +406,7 @@ export default function App() {
 
     Promise.all([
       loadImages(DRAGON_PARTS),
-      loadSingle('/map.png',         img => { mapImage  = img }),
+      loadSingle(`${import.meta.env.BASE_URL}map.png`, img => { mapImage = img }),
       loadSingle(WING_CONFIG.src,    img => { wingImage = img }),
       document.fonts.ready,
     ]).then(([imgs]) => {
