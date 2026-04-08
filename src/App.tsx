@@ -357,14 +357,30 @@ export default function App() {
 
     let mouseDown = false
     let lastActivity = performance.now()
-    const IDLE_MS = 10_000
+    const IDLE_MS        = 2_000   // ms of inactivity before homing
+    const HOMING_DURATION = 3_000  // ms for the full homing animation
+    const APPROACH_ABOVE  = 300    // px above INITIAL_POSE for the vertical drop-in
+    const ARC_FRACTION    = 0.65   // fraction of HOMING_DURATION spent on the circular arc
+
+    // Two-state machine: active (follows mouse) or homing (returning to pose).
+    // Homing uses a parametric circular arc:
+    //   - sweeps clockwise (in canvas coords) from startAngle to -π/2 (directly above)
+    //   - radius interpolates from startRadius to APPROACH_ABOVE
+    //   - then descends straight down to INITIAL_POSE
+    // This guarantees the dragon ALWAYS circles around to approach from above,
+    // regardless of where it starts.
+    type IdlePhase =
+      | { tag: 'active' }
+      | { tag: 'homing'; startAngle: number; startRadius: number; sweep: number; startTime: number }
+    let idlePhase: IdlePhase = { tag: 'active' }
 
     const onMouseMove = (e: MouseEvent) => {
       target.x = e.clientX
       target.y = e.clientY
       lastActivity = performance.now()
+      idlePhase = { tag: 'active' }
     }
-    const onMouseDown = () => { mouseDown = true;  lastActivity = performance.now() }
+    const onMouseDown = () => { mouseDown = true;  lastActivity = performance.now(); idlePhase = { tag: 'active' } }
     const onMouseUp   = () => { mouseDown = false; lastActivity = performance.now() }
     window.addEventListener('mousemove', onMouseMove)
     window.addEventListener('mousedown', onMouseDown)
@@ -400,22 +416,65 @@ export default function App() {
 
     function render(now: DOMHighResTimeStamp) {
       if (now - lastActivity > IDLE_MS) {
-        // Lerp each node toward its initial position
-        for (let i = 0; i < nodes.length; i++) {
-          nodes[i]!.x += (initialNodes[i]!.x - nodes[i]!.x) * 0.03
-          nodes[i]!.y += (initialNodes[i]!.y - nodes[i]!.y) * 0.03
+        // Start homing on first idle frame
+        if (idlePhase.tag === 'active') {
+          const cx = INITIAL_POSE.x
+          const cy = INITIAL_POSE.y
+          const dx = nodes[0]!.x - cx
+          const dy = nodes[0]!.y - cy
+          const startAngle  = Math.atan2(dy, dx)
+          // Ensure at least APPROACH_ABOVE radius so there's always a visible arc
+          const startRadius = Math.max(APPROACH_ABOVE * 0.6, Math.sqrt(dx*dx + dy*dy))
+          // Clockwise sweep in canvas coords (increasing angle) to reach -π/2 (directly above).
+          // ((target - start) + 2π) % 2π gives the positive clockwise distance.
+          const ABOVE_ANGLE = -Math.PI / 2
+          let sweep = ((ABOVE_ANGLE - startAngle) + 2 * Math.PI) % (2 * Math.PI)
+          // Ensure at least a quarter-circle so it's always a visible loop
+          if (sweep < Math.PI / 2) sweep += 2 * Math.PI
+          idlePhase = { tag: 'homing', startAngle, startRadius, sweep, startTime: now }
         }
-        // Re-enforce chain distances — lerping independently can stretch segments
-        for (let i = 1; i < nodes.length; i++) {
-          const prev = nodes[i - 1]!
-          const curr = nodes[i]!
-          const dx = curr.x - prev.x
-          const dy = curr.y - prev.y
-          const dist = Math.sqrt(dx * dx + dy * dy)
-          if (dist > SEG_DIST) {
-            const ratio = SEG_DIST / dist
-            curr.x = prev.x + dx * ratio
-            curr.y = prev.y + dy * ratio
+
+        if (idlePhase.tag === 'homing') {
+          const homing = idlePhase
+          const rawT = Math.min(1, (now - homing.startTime) / HOMING_DURATION)
+          const cx = INITIAL_POSE.x
+          const cy = INITIAL_POSE.y
+
+          if (rawT < ARC_FRACTION) {
+            // Phase 1: clockwise circular arc to the staging point above INITIAL_POSE.
+            // Ease in-out within this phase.
+            const t1 = rawT / ARC_FRACTION
+            const e1 = t1 < 0.5 ? 2*t1*t1 : -1 + (4 - 2*t1)*t1
+            const angle  = homing.startAngle + homing.sweep * e1
+            const radius = homing.startRadius + (APPROACH_ABOVE - homing.startRadius) * e1
+            target.x = cx + Math.cos(angle) * radius
+            target.y = cy + Math.sin(angle) * radius
+          } else {
+            // Phase 2: straight descent from directly above into INITIAL_POSE.
+            const t2 = (rawT - ARC_FRACTION) / (1 - ARC_FRACTION)
+            const e2 = t2 * t2 * (3 - 2 * t2)  // smoothstep
+            target.x = cx
+            target.y = cy - APPROACH_ABOVE * (1 - e2)
+          }
+
+          // Spring is zero during the arc; ramps in during descent so S-curve forms naturally
+          const spring = Math.max(0, (rawT - ARC_FRACTION) / (1 - ARC_FRACTION)) * 0.028
+          updateChain(nodes, target.x, target.y)
+          for (let i = 0; i < nodes.length; i++) {
+            nodes[i]!.x += (initialNodes[i]!.x - nodes[i]!.x) * spring
+            nodes[i]!.y += (initialNodes[i]!.y - nodes[i]!.y) * spring
+          }
+          for (let i = 1; i < nodes.length; i++) {
+            const prev = nodes[i - 1]!
+            const curr = nodes[i]!
+            const dx = curr.x - prev.x
+            const dy = curr.y - prev.y
+            const dist = Math.sqrt(dx * dx + dy * dy)
+            if (dist > SEG_DIST) {
+              const ratio = SEG_DIST / dist
+              curr.x = prev.x + dx * ratio
+              curr.y = prev.y + dy * ratio
+            }
           }
         }
       } else {
